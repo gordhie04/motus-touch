@@ -10,6 +10,10 @@ Locally: Double-click `Start Motus-Touch.command` (Windows: `Start Motus-Touch (
 
 No installation, build process or runtime external requests are required. The original project directory remains `forma-local` to preserve the existing local URL.
 
+## Warm + LaMa
+
+[Run Warm + LaMa locally](tools/warm_lama/README.md) for automatic blemish cleanup on a face crop. It exports a retouched image you can import into Motus.
+
 ## Working
 
 - Photo-led opening page with sample preview, recent photos and bottom upload area; folders live in Library.

@@ -3,3 +3,7 @@
 .idea/
 __pycache__/
 .env
+# Local PyTorch checkpoints and preview outputs
+*.pt
+*.pth
+/warm-lama-preview/

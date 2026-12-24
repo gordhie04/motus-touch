@@ -1,0 +1,13 @@
+model.py uses a RetouchUNet architecture adapted from ABPN DetectionUNet,
+Alibaba DAMO Academy, Apache License 2.0:
+https://modelscope.cn/models/damo/cv_unet_skin-retouching
+Motus added a correction head and a mask-weighted residual output.
+
+Big-LaMa is from Resolution-robust Large Mask Inpainting with Fourier
+Convolutions (Suvorov et al., WACV 2022):
+https://github.com/advimman/lama
+The local workflow uses the TorchScript export distributed by IOPaint:
+https://github.com/Sanster/IOPaint/blob/main/iopaint/model/lama.py
+
+The tool uses Motus's bundled BiSeNet face parser. See models/NOTICE.txt.
+Warm and Big-LaMa weights are supplied separately.
