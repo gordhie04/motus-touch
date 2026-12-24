@@ -6,6 +6,41 @@
 const MotusPro = (() => {
 const TARGET = 460;                  // face-box width the network was trained at (FFHQ aligned faces at 1024 px)
 const jobs = new Map();
+const localAPI = '/api/warm-lama';
+const localSize = 768;
+let localAvailability;
+
+function localAvailable() {
+  if (!localAvailability) {
+    localAvailability = ['127.0.0.1', 'localhost'].includes(location.hostname)
+      ? fetch(localAPI).then(r => r.ok ? r.json() : null)
+        .then(info => info?.available === true && info.size === localSize).catch(() => false)
+      : Promise.resolve(false);
+  }
+  return localAvailability;
+}
+
+async function localFaceJob(src, W, H, x0, y0, cw, ch) {
+  const size = localSize;
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.fillStyle = '#000'; g.fillRect(0, 0, size, size);
+  const s = size / Math.max(cw, ch), dx = (size - cw * s) / 2, dy = (size - ch * s) / 2;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(src, x0, y0, cw, ch, dx, dy, cw * s, ch * s);
+  const input = g.getImageData(0, 0, size, size).data;
+  const blob = await new Promise(resolve => c.toBlob(resolve, 'image/png'));
+  if (!blob) throw new Error('Could not encode the portrait crop');
+  const response = await fetch(localAPI, { method: 'POST', body: blob });
+  if (!response.ok) throw new Error('Warm + LaMa returned ' + response.status);
+  const pixels = new Uint8Array(await response.arrayBuffer()), n = size * size;
+  if (pixels.length !== n * 3) throw new Error('Warm + LaMa returned an invalid crop');
+  const delta = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) for (let channel = 0; channel < 3; channel++) {
+    delta[channel * n + i] = (pixels[i * 3 + channel] - input[i * 4 + channel]) / 255;
+  }
+  return { x0: x0 - dx / s, y0: y0 - dy / s, sx: s, sy: s, PW: size, PH: size, delta, W, H, lama: true };
+}
 
 function planar(data, n) {
   const o = new Float32Array(3 * n);
@@ -18,6 +53,16 @@ async function faceJob(src, W, H, face) {
   const x0 = Math.max(0, Math.floor(cx - L / 2)), y0 = Math.max(0, Math.floor(cy - L / 2));
   const cw = Math.min(W, Math.ceil(cx + L / 2)) - x0, ch = Math.min(H, Math.ceil(cy + L / 2)) - y0;
   if (cw < 32 || ch < 32) return null;
+  if (await localAvailable()) {
+    // Close-up square crops can go straight into the same pipeline as the local tool.
+    const fullCrop = W === H && Math.max(fw, fh) >= .62 * W;
+    try {
+      return await (fullCrop ? localFaceJob(src, W, H, 0, 0, W, H)
+                             : localFaceJob(src, W, H, x0, y0, cw, ch));
+    } catch (error) {
+      console.warn('Local Warm + LaMa failed; using browser retouching.', error);
+    }
+  }
   // bring the face to the training scale; the network needs sides that are multiples of 64
   const s = TARGET / Math.max(fw, 1), PW = Math.max(64, Math.round(cw * s / 64) * 64), PH = Math.max(64, Math.round(ch * s / 64) * 64);
   if (PW * PH > 1536 * 1536) return null;
@@ -49,7 +94,14 @@ function busy(photo, img) { return jobs.has(key(photo, img)); }
 function prepare(photo, img, a) {
   const k = key(photo, img); if (jobs.has(k)) return jobs.get(k);
   const src = img instanceof ImageData ? (() => { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; c.getContext('2d').putImageData(img, 0, 0); return c; })() : img;
-  const p = (async () => { for (const f of a.faces) { f.pro = f.pro || {}; if (f.pro[ck(img)] === undefined) f.pro[ck(img)] = await faceJob(src, img.width, img.height, f); } })().finally(() => jobs.delete(k));
+  const p = (async () => {
+    for (const f of a.faces) {
+      f.pro = f.pro || {};
+      if (f.pro[ck(img)] !== undefined) continue;
+      const cached = at(f, img.width, img.height);
+      f.pro[ck(img)] = cached?.lama ? cached : await faceJob(src, img.width, img.height, f);
+    }
+  })().finally(() => jobs.delete(k));
   jobs.set(k, p); return p;
 }
 function drop(a, img) { for (const f of a.faces) if (f.pro) delete f.pro[ck(img)]; }

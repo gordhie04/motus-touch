@@ -82,7 +82,11 @@ function setNotice(text) {
   const p = document.querySelector('#planned-notice p'); if (!p || !active) return;
   if (text) { p.textContent = text; return; }
   const a = MotusFaces.get(active), n = a?.faces.length;
-  p.textContent = (a ? (n ? `${n} ${n === 1 ? 'person' : 'people'} found. ` : 'No faces found. ') : '') + 'Blemishes, skin, wrinkles, eyes, teeth, lips, brows, blush and hair color work. Reshape, body and generated features are still previews.';
+  const usingLama = previewData && needsPro(active) &&
+    a?.faces.some(face => MotusPro.at(face, previewData.width, previewData.height)?.lama);
+  p.textContent = (a ? (n ? `${n} ${n === 1 ? 'person' : 'people'} found. ` : 'No faces found. ') : '') +
+    (usingLama ? 'Warm + LaMa active. ' : '') +
+    'Blemishes, skin, wrinkles, eyes, teeth, lips, brows, blush and hair color work. Reshape, body and generated features are still previews.';
 }
 
 // Retouched copy of `img` for this photo (cached while nothing relevant changes)

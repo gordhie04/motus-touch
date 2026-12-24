@@ -9,8 +9,12 @@ from PIL import Image, ImageDraw, ImageOps
 from scipy.ndimage import binary_dilation, binary_erosion, gaussian_filter
 import torch
 
-from model import RetouchUNet
-from motus_warm_lama_eval import DEFAULT_CASES, blur, inpaint, panel
+if __package__:
+    from .model import RetouchUNet
+    from .motus_warm_lama_eval import DEFAULT_CASES, blur, inpaint, panel
+else:
+    from model import RetouchUNet
+    from motus_warm_lama_eval import DEFAULT_CASES, blur, inpaint, panel
 
 
 def skin_region(parser, original):
@@ -57,6 +61,21 @@ def repair(original, warm_model, lama, parser, device):
     return warm, mask, inpaint(lama, warm, mask, device)
 
 
+def load_models(warm_path, lama_path, parser_path, device):
+    torch.set_num_threads(min(4, torch.get_num_threads()))
+    warm_model = RetouchUNet()
+    state = torch.load(warm_path, map_location="cpu", weights_only=True)
+    warm_model.load_state_dict(state["net"], strict=True)
+    del state
+    warm_model.to(device).eval()
+    lama = torch.jit.load(str(lama_path), map_location=device).eval()
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = 2
+    face_parser = ort.InferenceSession(str(parser_path), options,
+                                       providers=["CPUExecutionProvider"])
+    return warm_model, lama, face_parser
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sources = parser.add_mutually_exclusive_group(required=True)
@@ -71,18 +90,8 @@ def main():
     args = parser.parse_args()
     if args.output.exists():
         parser.error("Choose a new output folder")
-    torch.set_num_threads(min(4, torch.get_num_threads()))
     device = torch.device(args.device)
-    warm_model = RetouchUNet()
-    state = torch.load(args.warm, map_location="cpu", weights_only=True)
-    warm_model.load_state_dict(state["net"], strict=True)
-    del state
-    warm_model.to(device).eval()
-    lama = torch.jit.load(str(args.weights), map_location=device).eval()
-    options = ort.SessionOptions()
-    options.intra_op_num_threads = 2
-    face_parser = ort.InferenceSession(str(args.face_parser), options,
-                                       providers=["CPUExecutionProvider"])
+    warm_model, lama, face_parser = load_models(args.warm, args.weights, args.face_parser, device)
     args.output.mkdir(parents=True)
 
     if args.image:

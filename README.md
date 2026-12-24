@@ -12,7 +12,7 @@ No installation, build process or runtime external requests are required. The or
 
 ## Warm + LaMa
 
-[Run Warm + LaMa locally](tools/warm_lama/README.md) for automatic blemish cleanup on a face crop. It exports a retouched image you can import into Motus.
+Launch Motus with `Start Motus-Touch.command` or `python3 serve.py`. With the local Warm and Big-LaMa checkpoints configured, the **Freckles & acne** slider uses Warm + LaMa. [See the local setup and command-line tool](tools/warm_lama/README.md).
 
 ## Working
 

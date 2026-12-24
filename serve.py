@@ -5,11 +5,57 @@
 - Security headers on every file, including the AI model worker.
 - Cross-origin isolation, which lets AI models use several CPU cores.
 """
-import functools, http.server, os, signal, socket, subprocess, sys, threading, time, urllib.request, webbrowser
+import functools, http.server, json, os, signal, socket, subprocess, sys, threading, time, urllib.request, webbrowser
+from importlib.util import find_spec
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CSP = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; "
        "img-src 'self' data: blob:; connect-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'")
+
+WARM_LAMA_API = '/api/warm-lama'
+WARM_LAMA_SIZE = 768
+
+
+class LocalWarmLaMa:
+    def __init__(self):
+        root = Path(ROOT)
+        self.warm = Path(os.environ.get('MOTUS_WARM_CHECKPOINT',
+                         Path.home() / 'Documents/Personal/acne-pilot/warm-3k-best.pt')).expanduser()
+        self.lama = Path(os.environ.get('MOTUS_LAMA_CHECKPOINT',
+                         root.parent / 'motus-warm-lama/big-lama.pt')).expanduser()
+        self.parser = root / 'models/face_parsing_bisenet_resnet18.onnx'
+        self.models = None
+        self.lock = threading.Lock()
+
+    def available(self):
+        return (all(path.is_file() for path in (self.warm, self.lama, self.parser))
+                and all(find_spec(name) for name in ('torch', 'onnxruntime', 'PIL', 'numpy', 'scipy')))
+
+    def retouch(self, payload):
+        from io import BytesIO
+        import numpy as np
+        import torch
+        from PIL import Image, UnidentifiedImageError
+        from tools.warm_lama.motus_warm_lama_auto import load_models, panel, repair
+
+        try:
+            with Image.open(BytesIO(payload), formats=['PNG']) as photo:
+                if photo.size != (WARM_LAMA_SIZE, WARM_LAMA_SIZE):
+                    raise ValueError('Expected a 768×768 PNG')
+                original = np.asarray(photo.convert('RGB'), dtype=np.float32)
+        except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as error:
+            raise ValueError('Invalid PNG crop') from error
+
+        device = torch.device('cpu')
+        with self.lock:
+            if self.models is None:
+                self.models = load_models(self.warm, self.lama, self.parser, device)
+            _, _, edited = repair(original, *self.models, device)
+        return panel(edited).tobytes()
+
+
+warm_lama = LocalWarmLaMa()
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -26,6 +72,57 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def log_message(self, *args):
         pass
+
+    def api_response(self, content_type, body):
+        self.send_response(200)
+        self.send_header('Content-Type', content_type)
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path == WARM_LAMA_API:
+            self.api_response('application/json', json.dumps({
+                'available': warm_lama.available(), 'size': WARM_LAMA_SIZE,
+            }).encode())
+        else:
+            super().do_GET()
+
+    def do_POST(self):
+        if self.path != WARM_LAMA_API:
+            self.send_error(404)
+            return
+        host = self.headers.get('Host')
+        port = self.server.server_port
+        if host not in (f'127.0.0.1:{port}', f'localhost:{port}') or self.headers.get('Origin') != f'http://{host}':
+            self.send_error(403)
+            return
+        if self.headers.get_content_type() != 'image/png':
+            self.send_error(415)
+            return
+        length = self.headers.get('Content-Length', '')
+        if not length.isascii() or not length.isdecimal() or len(length) > 7 or not 0 < int(length) <= 4 * 1024 * 1024:
+            self.send_error(413)
+            return
+        if not warm_lama.available():
+            self.send_error(503, 'Warm + LaMa model files or Python packages are missing')
+            return
+        self.connection.settimeout(10)
+        try:
+            body = self.rfile.read(int(length))
+        except TimeoutError:
+            self.send_error(408)
+            return
+        try:
+            edited = warm_lama.retouch(body)
+        except ValueError:
+            self.send_error(400, 'Expected a valid 768×768 PNG')
+            return
+        except Exception as error:
+            print(f'Warm + LaMa failed: {error}', file=sys.stderr)
+            self.send_error(500, 'Warm + LaMa could not retouch this crop')
+            return
+        self.api_response('application/octet-stream', edited)
 
 
 PORT = 4173   # always the same address: the browser keeps your library per address
@@ -84,7 +181,10 @@ def stop_stale():
 def same_app_running(url):
     try:
         with urllib.request.urlopen(url + 'index.html', timeout=2) as r, open(os.path.join(ROOT, 'index.html'), 'rb') as f:
-            return r.read() == f.read()
+            if r.read() != f.read():
+                return False
+        with urllib.request.urlopen(url.rstrip('/') + WARM_LAMA_API, timeout=2) as response:
+            return json.load(response).get('size') == WARM_LAMA_SIZE
     except Exception:
         return False
 

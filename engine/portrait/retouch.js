@@ -143,13 +143,16 @@ function applyFace(out, face, V, W, H, keep) {
 
   /* ----- blemishes: ABPN healed spots, chosen per spot by kind (acne, freckle, mole) and confidence ----- */
   const ai = MotusABPN.at(face, W, H);
+  const pro = MotusPro.enabled && MotusPro.at(face, W, H);
   const fa = amt('Blemish removal/Face refinement/Freckles & acne'), frW = (+P('Blemish removal/Face refinement/Freckles', 100)) / 100, acW = (+P('Blemish removal/Face refinement/Acne', 100)) / 100;
-  const acne = fa * acW, freck = fa * frW, mole = P('Blemish removal/Face refinement/Face mole removal') ? 1 : 0;
+  const localBlemishes = pro?.lama && fa > 0 && Math.max(acW, frW) > 0;
+  const acne = localBlemishes ? 0 : fa * acW, freck = localBlemishes ? 0 : fa * frW;
+  const mole = P('Blemish removal/Face refinement/Face mole removal') ? 1 : 0;
   const beard = !!P('Blemish removal/Face refinement/Beard protection'), noseV = Z.pts.nose[1] + .1, beardSkip = beard ? (x, y) => Z.toFace(x, y)[1] > noseV : null;
   // Three layers, strongest first. `done` is how much of each pixel an earlier layer has taken over (0..1); a later layer only does the rest.
   // It has to be a share, not yes/no: a spot the first layer has only just started on (1%) must not be dropped by the others, or it pops back in as the slider rises.
   const done = new Float32Array(n), keepMole = new Uint8Array(n);
-  if (ai && ai.spots.length && (acne > 0 || freck > 0 || mole > 0)) {
+  if (ai && ai.spots.length && (localBlemishes || acne > 0 || freck > 0 || mole > 0)) {
     // 1. acne and bumps: ABPN repaints each one from the skin around it; a weaker slider keeps only the surest spots
     const amount = ai.spots.map(sp => Math.min(1, sp.kind === 'mole' ? mole : sp.kind === 'acne' ? acne : freck)), share = ai.spots.map((sp, c) => amount[c] > 0 ? clamp01((sp.peak - (.62 - .22 * amount[c])) / .1) : 0);
     const beard = beardSkip ? (C.beard || (C.beard = (() => { const m = new Uint8Array(n); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (beardSkip(x, y)) m[y * w + x] = 1; return m; })())) : null;
@@ -165,13 +168,15 @@ function applyFace(out, face, V, W, H, keep) {
     }
     MotusSpots.apply(R, G, B, C.spots, Math.max(freck, mole ? .6 : 0), mole > 0, w, h, done, beardSkip, mole > 0 ? null : keepMole);
   }
-  const pro = MotusPro.enabled && MotusPro.at(face, W, H);
   if (pro && fa > 0) {
     // 3. everything else (redness, uneven tone, under-eyes): the Motus Touch model, for whatever the first two layers left, and kept off protected moles
     const base = skinAll();
     const stop = new Float32Array(n); for (let i = 0; i < n; i++) stop[i] = keepMole[i] ? 1 : done[i];
     const near = blur(stop, w, h, Math.max(1, FW * .004)), allow = new Float32Array(n);
     for (let i = 0; i < n; i++) allow[i] = base[i] * (1 - Math.min(1, near[i] * 2));
+    if (localBlemishes && beardSkip) {
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (beardSkip(x, y)) allow[y * w + x] = 0;
+    }
     MotusPro.apply(R, G, B, pro, Math.min(1, fa) * Math.max(acW, frW), allow, w, h, rx0, ry0, C);
   }
 
