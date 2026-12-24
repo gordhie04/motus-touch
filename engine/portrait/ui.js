@@ -6,7 +6,7 @@ const MotusPortraitUI = (() => {
 const P = MotusParams;
 const LIVE = {
   'Master & targets/Portrait settings': ['Detect faces', 'Add individual target'],
-  'Blemish removal/Face refinement': ['Freckles & acne', 'Freckles', 'Acne', 'Face mole removal', 'Reduce face shine', 'Under-eye retouch', 'Lower eyelids protection', 'Remove glasses glare', 'Lip wrinkles & flakes', 'Beard protection'],
+  'Blemish removal/Face refinement': ['Freckles & acne', 'Face mole removal', 'Reduce face shine', 'Under-eye retouch', 'Lower eyelids protection', 'Remove glasses glare', 'Lip wrinkles & flakes', 'Beard protection'],
   'Blemish removal/Facial wrinkles': ['Forehead wrinkles', 'Eleven lines', 'Eye wrinkles', 'Nasal wrinkles', 'Smile line · left', 'Smile line · right', 'Cheek wrinkles', 'Marionette lines', 'Perioral wrinkles'],
   'Skin retouching/Facial skin': ['Even with dodge & burn', 'Textured smoothing', 'Frequency separation · high', 'Frequency separation · low', 'Skin softening'],
   'Skin retouching/Skin texture': ['Texture finish', 'Glossiness', 'Texture', 'Clarity'],
@@ -25,7 +25,7 @@ for (const [grp, labels] of Object.entries(LIVE)) for (const l of labels) {
   c.live = true; c.liveSince = 2;
 }
 // sliders that sit under a parent slider start at these values, in the panel (app.js renderBundle) and in the engine alike
-const CHILD_DEFAULTS = { 'Freckles': 100, 'Acne': 100, 'Iris brightness': 80, 'Eye whites brightness': 80, 'Eye reflection': 40, 'Tame frizzy hair': 100 };
+const CHILD_DEFAULTS = { 'Iris brightness': 80, 'Eye whites brightness': 80, 'Eye reflection': 40, 'Tame frizzy hair': 100 };
 
 const outCache = new Map();   // image -> { key, out }: one entry for the full preview, one for the drag copy
 const persons = photo => (MotusFaces.get(photo)?.faces || []).map((_, i) => `Person ${i + 1}`);

@@ -149,7 +149,7 @@ function buildPanel(){
 }
 function dependentNames(module,section,parent){
  const maps={
- 'portrait.Blemish removal':{'Freckles & acne':['Freckles','Acne'],'Under-eye retouch':['Lower eyelids protection'],'Double chin':['Double chin intensity','Double chin shadow']},
+ 'portrait.Blemish removal':{'Under-eye retouch':['Lower eyelids protection'],'Double chin':['Double chin intensity','Double chin shadow']},
  'portrait.Teeth':{'Teeth whitening':['Teeth brightness','Teeth desaturation']},
  'portrait.Eyes':{'Eye brightness':['Iris brightness','Eye whites brightness','Eye reflection','Iris flare'],'Eye symmetry':['Eye level','Eye balance','Reference eye']},
  'portrait.Hair':{'Smooth hair':['Tame frizzy hair'],'Hair color':['Hair color amount','Hair color temperature','Hair color saturation']},

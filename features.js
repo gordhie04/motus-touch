@@ -36,7 +36,7 @@ const FEATURE_MODULES = [
 {id:'portrait',title:'Portrait retouching',short:'Portrait',icon:'face',sections:[
  section('Master & targets',[group('Portrait settings',[action('Detect faces'),action('Add individual target'),toggle('Link portrait settings'),action('Manual target correction')])]),
  section('Blemish removal',[
- group('Face refinement',[slider('Freckles & acne'),slider('Freckles'),slider('Acne'),toggle('Face mole removal'),slider('Reduce face shine'),slider('Under-eye retouch'),slider('Lower eyelids protection',{value:100}),slider('Remove glasses glare'),slider('Nostril cleanup'),slider('Lip wrinkles & flakes'),slider('Double chin'),slider('Double chin intensity',{value:90}),slider('Double chin shadow',{value:80}),toggle('Beard protection')]),
+ group('Face refinement',[slider('Freckles & acne'),toggle('Face mole removal'),slider('Reduce face shine'),slider('Under-eye retouch'),slider('Lower eyelids protection',{value:100}),slider('Remove glasses glare'),slider('Nostril cleanup'),slider('Lip wrinkles & flakes'),slider('Double chin'),slider('Double chin intensity',{value:90}),slider('Double chin shadow',{value:80}),toggle('Beard protection')]),
  group('Facial wrinkles',[...many('Forehead wrinkles|Eleven lines|Eye wrinkles|Nasal wrinkles|Smile line · left|Smile line · right|Cheek wrinkles|Marionette lines|Perioral wrinkles')]),
  group('Body refinement',many('Body blemishes|Infant body blemishes|Neck wrinkles|Armpit touch-up|Stomach stretch marks|Pregnancy line|Body hair removal')),
  group('Local refinements',[toggle('Tattoo masking'),action('Manual tuning brush')])],{open:true}),
